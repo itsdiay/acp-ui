@@ -98,27 +98,27 @@ if (typeof window !== 'undefined') {
 }
 
 .mode-picker.disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   pointer-events: none;
 }
 
 .mode-button {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--border-color);
+  gap: 0.3rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--bg-main);
-  color: var(--text-primary);
-  font-size: 0.8rem;
+  background: transparent;
+  color: #a0a0a0;
+  font-size: 12px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .mode-button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--text-accent);
+  background: #262626;
+  color: #ececec;
 }
 
 .mode-button:disabled {
@@ -126,7 +126,7 @@ if (typeof window !== 'undefined') {
 }
 
 .mode-icon {
-  font-size: 0.9rem;
+  font-size: 0.85rem;
 }
 
 .mode-name {
@@ -134,43 +134,36 @@ if (typeof window !== 'undefined') {
 }
 
 .dropdown-arrow {
-  font-size: 0.6rem;
+  font-size: 0.55rem;
   color: var(--text-muted);
-  margin-left: 0.25rem;
+  margin-left: 0.1rem;
 }
 
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  bottom: calc(100% + 6px);
+  top: auto;
   left: 0;
   min-width: 240px;
-  background: var(--bg-main);
-  border: 1px solid var(--border-color);
+  background: #1b1b1b;
+  border: 1px solid #2e2e2e;
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
   z-index: 100;
   overflow: hidden;
 }
 
-@media (prefers-color-scheme: dark) {
-  .dropdown-menu {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  }
-}
-
-/* On phones the menu's anchored width (`min-width: 240px`) can overflow
-   the viewport when the button sits near a screen edge. Re-anchor to the
-   viewport itself so the menu becomes a full-width sheet that always fits. */
 @media (max-width: 800px) {
   .dropdown-menu {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 4rem);
-    left: 0.5rem;
-    right: 0.5rem;
-    bottom: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem);
+    top: auto;
+    left: 0.75rem;
+    right: 0.75rem;
     min-width: 0;
     max-width: none;
-    max-height: calc(100vh - 6rem);
+    max-height: calc(100vh - 9rem);
+    overflow-y: auto;
   }
 }
 
@@ -178,27 +171,27 @@ if (typeof window !== 'undefined') {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   cursor: pointer;
   transition: background 0.1s ease;
 }
 
 .dropdown-item:hover {
-  background: var(--bg-hover);
+  background: #252525;
 }
 
 .dropdown-item.selected {
-  background: var(--bg-user);
+  background: #2a2a2a;
 }
 
 .dropdown-item + .dropdown-item {
-  border-top: 1px solid var(--border-color);
+  border-top: 1px solid #242424;
 }
 
 .item-icon {
-  font-size: 1rem;
+  font-size: 0.9rem;
   flex-shrink: 0;
-  margin-top: 0.125rem;
+  margin-top: 0.1rem;
 }
 
 .item-content {
@@ -209,34 +202,31 @@ if (typeof window !== 'undefined') {
 .item-name {
   display: block;
   font-weight: 500;
-  color: var(--text-primary);
-  font-size: 0.85rem;
+  color: #ececec;
+  font-size: 13px;
 }
 
 .item-description {
   display: block;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-top: 0.125rem;
-  line-height: 1.3;
+  font-size: 11.5px;
+  color: #8a8a8a;
+  margin-top: 0.1rem;
 }
 
 .check-mark {
-  color: var(--text-accent);
-  font-weight: bold;
-  margin-left: auto;
+  color: #ececec;
+  font-size: 0.85rem;
   flex-shrink: 0;
 }
 
-/* Dropdown animation */
 .dropdown-enter-active,
 .dropdown-leave-active {
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
 .dropdown-enter-from,
 .dropdown-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(4px);
 }
 </style>

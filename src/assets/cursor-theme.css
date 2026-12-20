@@ -1,0 +1,102 @@
+:root {
+  color-scheme: dark;
+
+  /* Cursor Dark obsidian surfaces */
+  --bg-main: #141414;
+  --bg-sidebar: #181818;
+  --bg-surface: #1c1c1c;
+  --bg-input: #1e1e1e;
+  --bg-dialog: #1c1c1c;
+  --bg-header: #181818;
+  --bg-footer: #181818;
+  --bg-tool: #191919;
+  --bg-button: #222222;
+  --bg-hover: #242424;
+  --bg-active: #2a2a2a;
+  --bg-user: #1e1e1e;
+  --bg-assistant: transparent;
+  --bg-code: #101010;
+
+  /* Primary & semantic actions */
+  --bg-primary: #ececec;
+  --bg-primary-hover: #ffffff;
+  --text-on-primary: #141414;
+  --bg-success: #10b981;
+  --bg-danger: #dc2626;
+  --bg-warning: #2b2313;
+
+  /* Typography */
+  --text-primary: #ececec;
+  --text-secondary: #9b9b9b;
+  --text-muted: #666666;
+  --text-accent: #a5b4fc;
+  --text-code: #d4d4d4;
+
+  /* Borders */
+  --border-color: #262626;
+  --border-subtle: #1f1f1f;
+  --border-strong: #363636;
+
+  /* Fonts */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background-color: var(--bg-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  background: var(--bg-main);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Subtle dark thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b2b2b;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3b3b3b;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b2b2b transparent;
+}
+
+::selection {
+  background: rgba(165, 180, 252, 0.25);
+  color: #ffffff;
+}

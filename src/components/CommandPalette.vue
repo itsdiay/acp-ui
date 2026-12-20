@@ -100,50 +100,44 @@ function selectCommand(cmd: SlashCommand) {
 </template>
 
 <style scoped>
-/* Light theme VS Code style */
 .command-palette {
   position: absolute;
-  bottom: 100%;
-  left: 0;
-  width: 400px;
-  margin-bottom: 6px;
-  background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.10);
-  max-height: 320px;
+  bottom: calc(100% + 4px);
+  left: 1rem;
+  width: min(400px, calc(100vw - 2rem));
+  background: #1b1b1b;
+  border: 1px solid #2e2e2e;
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
+  max-height: 300px;
   overflow: visible;
   z-index: 100;
 }
 
 .command-list {
-  max-height: 320px;
+  max-height: 300px;
   overflow-y: auto;
+  padding: 0.25rem;
 }
 
 .command-item {
-  padding: 8px 16px;
+  padding: 0.48rem 0.7rem;
   cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
-  background: #fff;
+  border-radius: 6px;
+  background: transparent;
   display: flex;
   align-items: center;
-  transition: background 0.12s;
+  transition: background 0.1s ease;
   position: relative;
 }
-.command-item:last-child {
-  border-bottom: none;
-}
+
 .command-item.selected {
-  background: #2563eb;
-  color: #fff;
-  border-radius: 6px;
+  background: #2a2a2a;
+  color: #ececec;
 }
-.command-item.selected .command-name,
-.command-item.selected .command-hint,
-.command-item.selected .command-description,
-.command-item.selected .command-source {
-  color: #fff;
+
+.command-item:hover:not(.selected) {
+  background: #232323;
 }
 
 .command-tooltip {
@@ -151,51 +145,64 @@ function selectCommand(cmd: SlashCommand) {
   left: calc(100% + 8px);
   top: 0;
   width: 220px;
-  background: #fff;
-  color: #333;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
-  padding: 8px 12px;
-  font-size: 0.95em;
+  background: #1c1c1c;
+  color: #d4d4d4;
+  border: 1px solid #2e2e2e;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.8rem;
   white-space: normal;
   z-index: 200;
   word-break: break-word;
 }
-.command-item:hover:not(.selected) {
-  background: #f3f8fd;
-}
 
-/* Command row: command and description on same line */
 .command-row {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 0;
+  gap: 0.6rem;
 }
+
 .command-name {
-  font-weight: 600;
-  color: #2563eb;
-  font-family: monospace;
-  font-size: 1em;
-  min-width: 110px;
+  font-weight: 500;
+  color: #a5b4fc;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  min-width: 100px;
   max-width: 140px;
   flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .command-description {
-  color: #666;
-  font-size: 0.97em;
-  margin-left: 18px;
+  color: #8a8a8a;
+  font-size: 0.8rem;
   flex: 1 1 auto;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.command-item.selected .command-name,
+
+.command-item.selected .command-name {
+  color: #ececec;
+}
+
 .command-item.selected .command-description {
-  color: #fff;
+  color: #b4b4b4;
+}
+
+@media (max-width: 800px) {
+  .command-palette {
+    left: 0.65rem;
+    right: 0.65rem;
+    width: auto;
+  }
+
+  .command-tooltip {
+    display: none;
+  }
 }
 </style>

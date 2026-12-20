@@ -404,7 +404,7 @@ function handleCopy(entry: TrafficEntry) {
 }
 
 .entry.out .direction-icon {
-  color: #0066cc;
+  color: #a5b4fc;
 }
 
 .entry.in .direction-icon {

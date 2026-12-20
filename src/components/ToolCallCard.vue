@@ -67,23 +67,23 @@ const kindIcon = computed(() => {
 }
 
 .status-pending {
-  border-left-color: #ffc107;
-  background: #fffbf0;
+  border-left-color: #f59e0b;
+  background: #241f14;
 }
 
 .status-running {
-  border-left-color: #17a2b8;
-  background: #f0f9ff;
+  border-left-color: #60a5fa;
+  background: #141c28;
 }
 
 .status-completed {
-  border-left-color: #28a745;
-  background: #f0fff4;
+  border-left-color: #34d399;
+  background: #13211b;
 }
 
 .status-failed {
-  border-left-color: #dc3545;
-  background: #fff5f5;
+  border-left-color: #f87171;
+  background: #261618;
 }
 
 .tool-header {

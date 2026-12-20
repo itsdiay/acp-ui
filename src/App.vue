@@ -27,6 +27,23 @@ const hostProjects = ref<{
 const hasHostProjects = computed(
   () => hostProjects.value.projects.length > 0 || hostProjects.value.folders.length > 0
 );
+const quickStartRepos = computed(() => {
+  const seen = new Set<string>();
+  const out: Array<{ name: string; path: string; branch: string | null }> = [];
+  for (const p of hostProjects.value.projects) {
+    if (seen.has(p.path)) continue;
+    seen.add(p.path);
+    const match = hostProjects.value.folders.find((f) => f.path === p.path);
+    out.push({ name: p.name, path: p.path, branch: match?.branch ?? null });
+  }
+  for (const f of hostProjects.value.folders) {
+    if (out.length >= 6) break;
+    if (seen.has(f.path) || f.name === 'Code (all repos)') continue;
+    seen.add(f.path);
+    out.push({ name: f.name, path: f.path, branch: f.branch });
+  }
+  return out.slice(0, 6);
+});
 const knownProjectPaths = computed(() => {
   const s = new Set<string>();
   for (const p of hostProjects.value.projects) s.add(p.path);
@@ -245,6 +262,16 @@ async function handleCwdInput(event: Event) {
   }
 }
 
+async function handleQuickStart(path: string) {
+  useCustomCwd.value = false;
+  selectedCwd.value = path;
+  if (prefsStore) {
+    await prefsStore.set('lastCwd', path);
+    await prefsStore.save();
+  }
+  await handleNewSession();
+}
+
 async function handleNewSession() {
   if (!selectedAgent.value) return;
 
@@ -349,16 +376,48 @@ function clearError() {
       :class="{ 'is-drawer': isNarrowLayout }"
     >
       <div class="sidebar-header">
-        <h1>ACP UI</h1>
+        <div class="brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.5 19.5 7.8v8.4L12 20.5 4.5 16.2V7.8L12 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M12 3.5 19.5 7.8 12 12.1 4.5 7.8 12 3.5Z" fill="currentColor" fill-opacity="0.18"/>
+            <path d="M12 12.1v8.4M12 12.1l7.5-4.3" stroke="currentColor" stroke-width="1.4"/>
+          </svg>
+          <h1>Agents</h1>
+        </div>
         <div class="header-actions">
-          <button 
-            class="settings-btn" 
+          <button
+            class="icon-btn"
             :class="{ active: showTrafficMonitor }"
-            @click="showTrafficMonitor = !showTrafficMonitor" 
+            @click="showTrafficMonitor = !showTrafficMonitor"
             title="ACP Traffic Monitor"
-          >📡</button>
-          <button class="settings-btn" @click="showSettings = true" title="Settings">⚙</button>
-          <button class="toggle-btn" @click="toggleSidebar">◀</button>
+            aria-label="ACP Traffic Monitor"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            @click="showSettings = true"
+            title="Settings"
+            aria-label="Settings"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            @click="toggleSidebar"
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="9" y1="3" x2="9" y2="21"/>
+            </svg>
+          </button>
         </div>
       </div>
       
@@ -372,7 +431,7 @@ function clearError() {
           
           <!-- Working Directory Picker -->
           <div class="cwd-picker">
-            <label>Working Directory:</label>
+            <label>Workspace</label>
             <!-- Desktop: read-only display + folder picker. -->
             <div v-if="folderPickerAvailable" class="cwd-row">
               <span class="cwd-path" :title="selectedCwd || 'Current directory'">
@@ -437,7 +496,7 @@ function clearError() {
             :disabled="!selectedAgent || isLoading"
             @click="handleNewSession"
           >
-            {{ isLoading ? 'Connecting...' : 'New Session' }}
+            {{ isLoading ? 'Starting…' : '+ New Agent' }}
           </button>
           
           <!-- Startup Progress -->
@@ -488,15 +547,26 @@ function clearError() {
       class="mobile-hamburger"
       @click="showSidebar = true"
       aria-label="Open menu"
-    >☰</button>
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <line x1="4" y1="7" x2="20" y2="7"/>
+        <line x1="4" y1="12" x2="20" y2="12"/>
+        <line x1="4" y1="17" x2="20" y2="17"/>
+      </svg>
+    </button>
 
     <!-- Collapsed sidebar toggle -->
-    <button 
-      v-if="!showSidebar" 
+    <button
+      v-if="!showSidebar"
       class="sidebar-toggle-collapsed"
       @click="toggleSidebar"
+      title="Open sidebar"
+      aria-label="Open sidebar"
     >
-      ▶
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <line x1="9" y1="3" x2="9" y2="21"/>
+      </svg>
     </button>
     
     <!-- Main Content Area -->
@@ -530,11 +600,32 @@ function clearError() {
         
         <!-- Welcome screen when not connected -->
         <div v-else class="welcome-screen">
-          <h2>Welcome to ACP UI</h2>
-          <p>Select an agent and create a new session to get started.</p>
-          <p v-if="!hasAgents" class="hint">
-            Configure agents in your config file to begin.
-          </p>
+          <div class="welcome-inner">
+            <svg class="welcome-logo" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2.8 20.2 7.5v9L12 21.2 3.8 16.5v-9L12 2.8Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <path d="M12 2.8 20.2 7.5 12 12.2 3.8 7.5 12 2.8Z" fill="currentColor" fill-opacity="0.14"/>
+              <path d="M12 12.2v9M12 12.2l8.2-4.7" stroke="currentColor" stroke-width="1.15"/>
+            </svg>
+            <h2>What would you like to build?</h2>
+            <p class="welcome-subtitle">Choose a repository to start an agent session on dev-agents.</p>
+
+            <div v-if="quickStartRepos.length > 0 && hasAgents" class="quick-grid">
+              <button
+                v-for="repo in quickStartRepos"
+                :key="repo.path"
+                class="quick-chip"
+                :disabled="isLoading || isConnecting"
+                @click="handleQuickStart(repo.path)"
+              >
+                <span class="quick-chip-name">{{ repo.name }}</span>
+                <span v-if="repo.branch" class="quick-chip-branch">{{ repo.branch }}</span>
+              </button>
+            </div>
+
+            <p v-if="!hasAgents" class="hint">
+              Open Settings to configure an agent.
+            </p>
+          </div>
         </div>
       </main>
       
@@ -569,72 +660,18 @@ function clearError() {
   </div>
 </template>
 
-<style>
-:root {
-  --bg-primary: #0066cc;
-  --bg-primary-hover: #0052a3;
-  --bg-sidebar: #f8f9fa;
-  --bg-main: #ffffff;
-  --bg-hover: #f0f0f0;
-  --bg-user: #e3f2fd;
-  --bg-assistant: #f5f5f5;
-  --bg-code: #282c34;
-  --bg-success: #28a745;
-  --bg-danger: #dc3545;
-  --bg-warning: #fff3cd;
-  --text-primary: #333;
-  --text-secondary: #666;
-  --text-muted: #999;
-  --text-accent: #0066cc;
-  --text-code: #abb2bf;
-  --border-color: #e0e0e0;
-  
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--text-primary);
-  background-color: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-primary: #4da6ff;
-    --bg-primary-hover: #3399ff;
-    --bg-sidebar: #1e1e1e;
-    --bg-main: #252525;
-    --bg-hover: #333;
-    --bg-user: #1a3a5c;
-    --bg-assistant: #2d2d2d;
-    --text-primary: #e0e0e0;
-    --text-secondary: #a0a0a0;
-    --text-muted: #707070;
-    --text-accent: #4da6ff;
-    --border-color: #404040;
-    background-color: #252525;
-  }
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html, body, #app {
-  height: 100%;
-}
-</style>
-
 <style scoped>
 .app-container {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  background: var(--bg-main);
 }
 
 .sidebar {
-  width: 320px;
-  min-width: 320px;
+  width: 268px;
+  min-width: 268px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-color);
   display: flex;
@@ -645,66 +682,102 @@ html, body, #app {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem;
-  border-bottom: 1px solid var(--border-color);
+  padding: 0.7rem 0.75rem 0.7rem 0.9rem;
+  height: 46px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-primary);
+}
+
+.brand-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-primary);
+  flex-shrink: 0;
 }
 
 .sidebar-header h1 {
-  font-size: 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
 .header-actions {
   display: flex;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.15rem;
 }
 
-.settings-btn,
-.toggle-btn {
-  padding: 0.25rem 0.5rem;
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: none;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
-  font-size: 0.875rem;
   color: var(--text-muted);
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
-.settings-btn:hover,
-.toggle-btn:hover {
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.icon-btn:hover {
   color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
-.settings-btn.active {
+.icon-btn.active {
   color: var(--text-accent);
-  background: var(--bg-hover);
-  border-radius: 4px;
+  background: var(--bg-active);
 }
 
 .sidebar-content {
   flex: 1;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .section {
-  padding: 1rem;
-  border-bottom: 1px solid var(--border-color);
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section:last-child {
+  border-bottom: none;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
 }
 
 .new-session-btn,
 .disconnect-btn {
   width: 100%;
-  margin-top: 0.75rem;
-  padding: 0.625rem 1rem;
-  border: none;
-  border-radius: 6px;
-  font-size: 0.9rem;
+  margin-top: 0.7rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 7px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .new-session-btn {
+  border: 1px solid transparent;
   background: var(--bg-primary);
-  color: white;
+  color: var(--text-on-primary);
 }
 
 .new-session-btn:hover:not(:disabled) {
@@ -712,33 +785,36 @@ html, body, #app {
 }
 
 .new-session-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .cwd-picker {
-  margin-top: 0.75rem;
+  margin-top: 0.65rem;
 }
 
 .cwd-picker label {
   display: block;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
 }
 
 .cwd-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 
 .cwd-path {
   flex: 1;
-  padding: 0.375rem 0.5rem;
-  background: var(--bg-main);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
+  padding: 0.35rem 0.55rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   font-size: 0.8rem;
   color: var(--text-primary);
   white-space: nowrap;
@@ -747,16 +823,18 @@ html, body, #app {
 }
 
 .cwd-btn {
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: transparent;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 0.9rem;
 }
 
 .cwd-btn:hover:not(:disabled) {
   background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .cwd-btn:disabled {
@@ -764,57 +842,69 @@ html, body, #app {
   cursor: not-allowed;
 }
 
-/* Mobile-only free-text cwd input. */
-.cwd-select {
+.cwd-select,
+.cwd-input {
   width: 100%;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-main);
+  padding: 0.42rem 0.55rem;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 16px; /* 16px = no iOS auto-zoom */
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.cwd-select {
   margin-bottom: 0.35rem;
 }
 
-.cwd-select:disabled {
-  opacity: 0.5;
-}
-
 .cwd-input {
-  width: 100%;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-main);
-  color: var(--text-primary);
-  font-size: 16px; /* 16px = no iOS auto-zoom */
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
+.cwd-select:focus,
+.cwd-input:focus {
+  border-color: #4a4a4a;
+}
+
+.cwd-select:disabled,
 .cwd-input:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .disconnect-btn {
-  background: var(--bg-danger);
-  color: white;
+  background: #202020;
+  border: 1px solid #323232;
+  color: #d4d4d4;
 }
 
 .disconnect-btn:hover {
-  background: #c82333;
+  border-color: #ef4444;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.08);
 }
 
 .sidebar-toggle-collapsed {
   position: fixed;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 0.5rem;
+  top: 9px;
+  left: 10px;
+  z-index: 40;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border-color);
-  border-left: none;
-  border-radius: 0 4px 4px 0;
-  background: var(--bg-sidebar);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   cursor: pointer;
+}
+
+.sidebar-toggle-collapsed:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
 .main-area {
@@ -822,6 +912,7 @@ html, body, #app {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
 }
 
 .main-content {
@@ -834,17 +925,18 @@ html, body, #app {
 
 .traffic-panel {
   flex-shrink: 0;
-  border-top: 2px solid var(--border-color);
+  border-top: 1px solid var(--border-color);
 }
 
 .error-banner {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  background: #fee;
-  color: #c00;
-  border-bottom: 1px solid #fcc;
+  padding: 0.6rem 1rem;
+  background: #261416;
+  color: #fca5a5;
+  border-bottom: 1px solid #4c1d24;
+  font-size: 0.85rem;
 }
 
 .error-icon {
@@ -857,56 +949,52 @@ html, body, #app {
 
 .error-close {
   flex-shrink: 0;
-  padding: 0.25rem 0.5rem;
+  padding: 0.2rem 0.45rem;
   border: none;
   background: transparent;
-  color: #c00;
-  font-size: 1.25rem;
+  color: #f87171;
+  font-size: 1.1rem;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0.7;
   border-radius: 4px;
 }
 
 .error-close:hover {
   opacity: 1;
-  background: rgba(204, 0, 0, 0.1);
+  background: rgba(248, 113, 113, 0.12);
 }
 
-/* Inline "Reconnect" affordance shown next to a stale error when we have a
-   saved session we could reattach to. */
 .error-action {
   flex-shrink: 0;
   padding: 0.25rem 0.6rem;
   margin-right: 0.25rem;
-  border: 1px solid #c00;
-  border-radius: 4px;
+  border: 1px solid #f87171;
+  border-radius: 5px;
   background: transparent;
-  color: #c00;
-  font-size: 0.8rem;
+  color: #f87171;
+  font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
 }
 
 .error-action:hover {
-  background: rgba(204, 0, 0, 0.1);
+  background: rgba(248, 113, 113, 0.12);
 }
 
-/* Foreground-reconnect banner. Distinct visual style from the red error
-   banner so users immediately read it as transient progress, not failure. */
 .reconnect-banner {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.75rem 1rem;
-  background: #e0f2fe;
-  color: #0369a1;
-  border-bottom: 1px solid #bae6fd;
+  padding: 0.6rem 1rem;
+  background: #17202e;
+  color: #93c5fd;
+  border-bottom: 1px solid #24344d;
+  font-size: 0.85rem;
 }
 
 .reconnect-text {
   flex: 1;
-  font-size: 0.9rem;
 }
 
 .reconnect-text strong {
@@ -915,8 +1003,8 @@ html, body, #app {
 
 .reconnect-spinner {
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
@@ -927,33 +1015,93 @@ html, body, #app {
   to { transform: rotate(360deg); }
 }
 
-@media (prefers-color-scheme: dark) {
-  .reconnect-banner {
-    background: #082f49;
-    color: #7dd3fc;
-    border-bottom-color: #0c4a6e;
-  }
-}
-
 .welcome-screen {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.welcome-inner {
+  width: 100%;
+  max-width: 520px;
   text-align: center;
-  padding: 2rem;
-  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.welcome-logo {
+  width: 34px;
+  height: 34px;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
 }
 
 .welcome-screen h2 {
-  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
+  margin-bottom: 0.4rem;
+}
+
+.welcome-subtitle {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-bottom: 1.5rem;
+}
+
+.quick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.quick-chip:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.quick-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.quick-chip-name {
+  font-weight: 500;
+}
+
+.quick-chip-branch {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .welcome-screen .hint {
   margin-top: 1rem;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   color: var(--text-muted);
 }
 
@@ -969,17 +1117,18 @@ html, body, #app {
 
 @media (max-width: 800px) {
   .app-container {
-    /* Prevent the off-screen drawer from causing horizontal scroll. */
     overflow-x: hidden;
   }
 
-  /* Banners sit at the very top of the main area, where the OS status bar
-     / camera notch overlap on phones. Extend the banner colour through the
-     safe-area inset and push the text below it so the status bar reads as
-     a tinted continuation of the banner instead of clipping its content. */
+  .cwd-select,
+  .cwd-input {
+    font-size: 16px; /* Prevent iOS auto-zoom */
+  }
+
   .reconnect-banner,
   .error-banner {
-    padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+    padding-top: calc(0.6rem + env(safe-area-inset-top, 0px));
+    padding-left: 3.5rem;
   }
 
   .sidebar.is-drawer {
@@ -988,10 +1137,9 @@ html, body, #app {
     left: 0;
     bottom: 0;
     width: 85vw;
-    max-width: 360px;
+    max-width: 320px;
     z-index: 100;
-    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.3);
-    /* Honour iOS notch / Android status bar. */
+    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.55);
     padding-top: env(safe-area-inset-top, 0px);
   }
 
@@ -999,11 +1147,11 @@ html, body, #app {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(2px);
     z-index: 90;
   }
 
-  /* Hide the desktop chevron when the mobile hamburger is in play. */
   .sidebar-toggle-collapsed {
     display: none;
   }
@@ -1013,29 +1161,24 @@ html, body, #app {
     align-items: center;
     justify-content: center;
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
-    left: 0.5rem;
+    top: calc(env(safe-area-inset-top, 0px) + 0.45rem);
+    left: 0.55rem;
     z-index: 50;
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     padding: 0;
-    background: var(--bg-sidebar);
-    border: 1px solid var(--border-color);
+    background: #1c1c1c;
+    border: 1px solid #2c2c2c;
     border-radius: 8px;
-    font-size: 1.25rem;
     cursor: pointer;
-    color: var(--text-primary);
+    color: #ececec;
   }
 
-  /* Tap-target sizing for the icon buttons inside the sidebar header. */
-  .settings-btn,
-  .toggle-btn {
-    min-width: 40px;
-    min-height: 40px;
-    font-size: 1rem;
+  .icon-btn {
+    width: 36px;
+    height: 36px;
   }
 
-  /* Honour the iOS home indicator at the bottom of the main area. */
   .main-area {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }

@@ -48,7 +48,7 @@ function handleSelect(event: Event) {
 
 <template>
   <div class="agent-selector">
-    <label for="agent-select">Agent:</label>
+    <label for="agent-select">Agent</label>
     <select 
       id="agent-select" 
       :value="selectedAgent"
@@ -80,43 +80,61 @@ function handleSelect(event: Event) {
 .agent-selector {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.3rem;
 }
 
 label {
-  font-weight: 600;
-  color: var(--text-secondary, #666);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
 select {
-  padding: 0.5rem;
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 4px;
-  font-size: 1rem;
-  background: var(--bg-input, #fff);
-  color: var(--text-primary, #333);
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  font-size: 13px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+select:focus {
+  border-color: #4a4a4a;
 }
 
 select:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .config-hint {
-  margin-top: 0.5rem;
-  padding: 0.75rem;
-  background: var(--bg-warning, #fff3cd);
-  border-radius: 4px;
-  font-size: 0.875rem;
+  margin-top: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--bg-warning);
+  border: 1px solid #4a3b1f;
+  color: #fde68a;
+  border-radius: 6px;
+  font-size: 0.78rem;
 }
 
 .config-hint code {
   display: block;
   margin-top: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  background: var(--bg-code, #f5f5f5);
-  border-radius: 2px;
-  font-family: monospace;
+  padding: 0.25rem 0.45rem;
+  background: var(--bg-code);
+  border-radius: 4px;
+  font-family: var(--font-mono);
   word-break: break-all;
+}
+
+@media (max-width: 800px) {
+  select {
+    font-size: 16px;
+  }
 }
 </style>

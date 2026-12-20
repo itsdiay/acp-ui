@@ -378,13 +378,13 @@ async function handleDelete(name: string) {
   vertical-align: middle;
   border: 1px solid transparent;
   /* Default (stdio) — emerald to convey "local process". */
-  background: #ecfdf5;
+  background: rgba(16, 185, 129, 0.14);
   color: #047857;
   border-color: #a7f3d0;
 }
 .agent-transport-badge[data-kind='websocket'],
 .agent-transport-badge[data-kind='http'] {
-  background: #e0f2fe;
+  background: rgba(96, 165, 250, 0.14);
   color: #0369a1;
   border-color: #bae6fd;
 }
