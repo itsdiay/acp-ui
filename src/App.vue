@@ -19,6 +19,20 @@ const sessionStore = useSessionStore();
 
 const selectedAgent = ref('');
 const selectedCwd = ref('');
+const useCustomCwd = ref(false);
+const hostProjects = ref<{
+  projects: Array<{ id: string; name: string; path: string; folders: string[] }>;
+  folders: Array<{ name: string; path: string; branch: string | null }>;
+}>({ projects: [], folders: [] });
+const hasHostProjects = computed(
+  () => hostProjects.value.projects.length > 0 || hostProjects.value.folders.length > 0
+);
+const knownProjectPaths = computed(() => {
+  const s = new Set<string>();
+  for (const p of hostProjects.value.projects) s.add(p.path);
+  for (const f of hostProjects.value.folders) s.add(f.path);
+  return s;
+});
 // On mobile / web there is no native folder picker (and the cwd refers to
 // a path on the *agent's* machine, not the local device), so we expose a
 // free-text field instead of the picker button.
@@ -128,6 +142,13 @@ onMounted(async () => {
     selectedCwd.value = savedCwd;
   }
 
+  if (!folderPickerAvailable) {
+    await loadHostProjects();
+  }
+  if (selectedAgent.value) {
+    void sessionStore.syncHostSessions(selectedAgent.value);
+  }
+
   // Hook foreground-reconnect listeners. `pageshow` fires both on initial
   // navigation and when iOS restores a frozen WebView from the back/forward
   // cache, so it complements `visibilitychange` on Safari/iOS.
@@ -140,8 +161,66 @@ onMounted(async () => {
   }
 });
 
+async function loadHostProjects() {
+  try {
+    const res = await fetch('/api/projects', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      projects?: Array<{ id: string; name: string; path: string; folders: string[] }>;
+      folders?: Array<{ name: string; path: string; branch: string | null }>;
+    };
+    hostProjects.value = {
+      projects: Array.isArray(data.projects) ? data.projects : [],
+      folders: Array.isArray(data.folders) ? data.folders : [],
+    };
+    if (!selectedCwd.value && hasHostProjects.value) {
+      const first =
+        hostProjects.value.projects[0]?.path || hostProjects.value.folders[0]?.path || '';
+      if (first) {
+        selectedCwd.value = first;
+        if (prefsStore) {
+          await prefsStore.set('lastCwd', first);
+          await prefsStore.save();
+        }
+      }
+    } else if (
+      selectedCwd.value &&
+      hasHostProjects.value &&
+      !knownProjectPaths.value.has(selectedCwd.value)
+    ) {
+      useCustomCwd.value = true;
+    }
+  } catch (e) {
+    console.warn('Failed to load host projects:', e);
+  }
+}
+
+async function handleCwdSelect(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  if (value === '__custom__') {
+    useCustomCwd.value = true;
+    return;
+  }
+  useCustomCwd.value = false;
+  selectedCwd.value = value;
+  if (prefsStore) {
+    await prefsStore.set('lastCwd', value);
+    await prefsStore.save();
+  }
+}
+
+async function handleSyncSessions() {
+  if (selectedAgent.value) {
+    await sessionStore.syncHostSessions(selectedAgent.value);
+  }
+}
+
 async function handleAgentSelect(agentName: string) {
+  const changed = selectedAgent.value !== agentName;
   selectedAgent.value = agentName;
+  if (changed && agentName) {
+    void sessionStore.syncHostSessions(agentName);
+  }
 }
 
 async function handleSelectFolder() {
@@ -308,21 +387,48 @@ function clearError() {
                 📁
               </button>
             </div>
-            <!-- Mobile / web: free-text input. The cwd is interpreted by
-                 the remote agent, so the path must exist on the agent's
-                 machine. -->
-            <input
-              v-else
-              class="cwd-input"
-              type="text"
-              :value="selectedCwd"
-              @input="handleCwdInput"
-              :disabled="isConnecting || isConnected"
-              placeholder="/absolute/path/on/agent"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-            />
+            <!-- Mobile / web: host project/folder dropdown with custom path fallback. -->
+            <template v-else>
+              <select
+                v-if="hasHostProjects"
+                class="cwd-select"
+                :value="useCustomCwd ? '__custom__' : selectedCwd"
+                @change="handleCwdSelect"
+                :disabled="isConnecting || isConnected"
+              >
+                <optgroup v-if="hostProjects.projects.length > 0" label="Projects">
+                  <option
+                    v-for="proj in hostProjects.projects"
+                    :key="proj.id"
+                    :value="proj.path"
+                  >
+                    {{ proj.name }}
+                  </option>
+                </optgroup>
+                <optgroup v-if="hostProjects.folders.length > 0" label="Code Folders">
+                  <option
+                    v-for="folder in hostProjects.folders"
+                    :key="folder.path"
+                    :value="folder.path"
+                  >
+                    {{ folder.branch ? `${folder.name} (${folder.branch})` : folder.name }}
+                  </option>
+                </optgroup>
+                <option value="__custom__">Custom path…</option>
+              </select>
+              <input
+                v-if="!hasHostProjects || useCustomCwd"
+                class="cwd-input"
+                type="text"
+                :value="selectedCwd"
+                @input="handleCwdInput"
+                :disabled="isConnecting || isConnected"
+                placeholder="/absolute/path/on/agent"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+              />
+            </template>
           </div>
           
           <button 
@@ -360,6 +466,7 @@ function clearError() {
           <SessionList 
             @resume="handleResumeSession"
             @delete="handleDeleteSession"
+            @sync="handleSyncSessions"
           />
         </div>
       </div>
@@ -658,6 +765,21 @@ html, body, #app {
 }
 
 /* Mobile-only free-text cwd input. */
+.cwd-select {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-main);
+  color: var(--text-primary);
+  font-size: 16px; /* 16px = no iOS auto-zoom */
+  margin-bottom: 0.35rem;
+}
+
+.cwd-select:disabled {
+  opacity: 0.5;
+}
+
 .cwd-input {
   width: 100%;
   padding: 0.5rem 0.6rem;

@@ -39,6 +39,7 @@ function detectPhase(line: string): string | null {
 export const useSessionStore = defineStore('session', () => {
   // State
   const savedSessions = ref<SavedSession[]>([]);
+  const syncingSessions = ref(false);
   const currentSession = ref<SavedSession | null>(null);
   const messages = ref<ChatMessage[]>([]);
   const toolCalls = ref<Map<string, ToolCallInfo>>(new Map());
@@ -916,9 +917,74 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  async function syncHostSessions(agentName: string): Promise<void> {
+    if (!agentName) return;
+    syncingSessions.value = true;
+    try {
+      const res = await fetch('/api/sessions', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        sessions?: Array<{
+          sessionId: string;
+          cwd?: string;
+          title?: string;
+          updatedAt?: string;
+        }>;
+      };
+      const remote = Array.isArray(data.sessions) ? data.sessions : [];
+      let changed = false;
+      for (const item of remote) {
+        if (!item?.sessionId) continue;
+        const ts = item.updatedAt ? Date.parse(item.updatedAt) || Date.now() : Date.now();
+        const fallbackTitle =
+          (item.cwd ? item.cwd.split(/[\\/]/).filter(Boolean).pop() : '') ||
+          'Untitled Session';
+        const cleanTitle = item.title?.trim() || fallbackTitle;
+        const existing = savedSessions.value.find((s) => s.sessionId === item.sessionId);
+        if (existing) {
+          if (item.title?.trim() && existing.title !== item.title.trim()) {
+            existing.title = item.title.trim();
+            changed = true;
+          }
+          if (!existing.cwd && item.cwd) {
+            existing.cwd = item.cwd;
+            changed = true;
+          }
+          if (ts > existing.lastUpdated) {
+            existing.lastUpdated = ts;
+            changed = true;
+          }
+          if (existing.supportsLoadSession !== true) {
+            existing.supportsLoadSession = true;
+            changed = true;
+          }
+        } else {
+          savedSessions.value.push({
+            id: item.sessionId,
+            agentName,
+            sessionId: item.sessionId,
+            title: cleanTitle,
+            lastUpdated: ts,
+            cwd: item.cwd || '/home/david_castle_link/Code',
+            supportsLoadSession: true,
+          });
+          changed = true;
+        }
+      }
+      if (changed) {
+        await saveSessionsToStore();
+      }
+    } catch (e) {
+      console.warn('Failed to sync host sessions:', e);
+    } finally {
+      syncingSessions.value = false;
+    }
+  }
+
   return {
     // State
     savedSessions,
+    syncingSessions,
     currentSession,
     messages,
     isConnected,
@@ -946,6 +1012,7 @@ export const useSessionStore = defineStore('session', () => {
     
     // Actions
     initStore,
+    syncHostSessions,
     createSession,
     resumeSession,
     sendPrompt,

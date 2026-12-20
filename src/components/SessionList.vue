@@ -6,6 +6,7 @@ import type { SavedSession } from '../lib/types';
 const emit = defineEmits<{
   resume: [session: SavedSession];
   delete: [sessionId: string];
+  sync: [];
 }>();
 
 const sessionStore = useSessionStore();
@@ -23,6 +24,11 @@ function handleResume(session: SavedSession) {
   emit('resume', session);
 }
 
+function shortFolder(cwd: string): string {
+  if (!cwd) return '';
+  return cwd.split(/[\\/]/).filter(Boolean).pop() || '';
+}
+
 function handleDelete(sessionId: string, event: Event) {
   event.stopPropagation();
   if (confirm('Delete this session?')) {
@@ -33,7 +39,17 @@ function handleDelete(sessionId: string, event: Event) {
 
 <template>
   <div class="session-list">
-    <h3>Saved Sessions</h3>
+    <div class="session-list-header">
+      <h3>Saved Sessions</h3>
+      <button
+        class="sync-btn"
+        :disabled="sessionStore.syncingSessions"
+        @click="emit('sync')"
+        title="Sync sessions from host"
+      >
+        ↻
+      </button>
+    </div>
     
     <div v-if="sessions.length === 0" class="empty-state">
       <p>No saved sessions yet.</p>
@@ -49,7 +65,7 @@ function handleDelete(sessionId: string, event: Event) {
       >
         <div class="session-info">
           <span class="session-title">{{ session.title }}</span>
-          <span class="session-agent">{{ session.agentName }}</span>
+          <span class="session-agent">{{ shortFolder(session.cwd) ? `${shortFolder(session.cwd)} · ${session.agentName}` : session.agentName }}</span>
           <span class="session-date">{{ formatDate(session.lastUpdated) }}</span>
         </div>
         <button 
@@ -69,10 +85,38 @@ function handleDelete(sessionId: string, event: Event) {
   padding: 1rem;
 }
 
+.session-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
 h3 {
-  margin: 0 0 1rem 0;
+  margin: 0;
   font-size: 1rem;
   color: var(--text-secondary, #666);
+}
+
+.sync-btn {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border-color, #444);
+  background: transparent;
+  color: var(--text-secondary, #aaa);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.sync-btn:hover:not(:disabled) {
+  background: var(--bg-hover, #333);
+  color: var(--text-primary, #fff);
+}
+
+.sync-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .empty-state {
