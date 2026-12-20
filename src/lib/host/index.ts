@@ -41,10 +41,25 @@ export interface RemoteAgentOptions {
 const WEB_CONFIG_KEY = 'acp-ui:agents';
 const WEB_CONFIG_PATH_LABEL = '(browser local storage)';
 
+function defaultWebConfig(): AgentsConfig {
+  if (typeof window !== 'undefined' && window.location?.host) {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return {
+      agents: {
+        'Antigravity (dev-agents)': {
+          transport: 'websocket',
+          url: `${proto}//${window.location.host}/ws`,
+        },
+      },
+    };
+  }
+  return { agents: {} };
+}
+
 function loadWebConfig(): AgentsConfig {
-  if (typeof localStorage === 'undefined') return { agents: {} };
+  if (typeof localStorage === 'undefined') return defaultWebConfig();
   const raw = localStorage.getItem(WEB_CONFIG_KEY);
-  if (!raw) return { agents: {} };
+  if (!raw) return defaultWebConfig();
   try {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && parsed.agents) {

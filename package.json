@@ -9,6 +9,7 @@
     "dev:web": "vite --mode web",
     "build:web": "vue-tsc --noEmit && vite build --mode web",
     "preview:web": "vite preview --mode web --outDir dist-web",
+    "serve:web": "node server/serve-web.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },
