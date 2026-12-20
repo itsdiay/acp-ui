@@ -221,6 +221,124 @@ function listAcpSessions(timeoutMs = 10000) {
   });
 }
 
+
+let modelsCache = { expiresAt: 0, models: [], defaultModelId: "gemini-4-carbon-medium" };
+const filesCache = new Map();
+
+function listHostModels() {
+  if (Date.now() < modelsCache.expiresAt && modelsCache.models.length > 0) {
+    return Promise.resolve({
+      models: modelsCache.models,
+      defaultModelId: modelsCache.defaultModelId,
+    });
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let out = "";
+    const child = spawn(AGY_BIN, ["models"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const finish = (err, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (!child.killed) child.kill("SIGTERM");
+      } catch {}
+      if (err) reject(err);
+      else resolve(val);
+    };
+    const timer = setTimeout(() => finish(new Error("Timed out running agy models")), 10000);
+    child.on("error", finish);
+    child.stdout.on("data", (c) => { out += c.toString("utf-8"); });
+    child.on("close", (code) => {
+      if (code !== 0 && !out.includes("\t")) {
+        finish(new Error(`agy models exited with code ${code}`));
+        return;
+      }
+      const models = [];
+      for (const line of out.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.includes("\t")) continue;
+        const [modelId, ...rest] = trimmed.split("\t");
+        const name = rest.join("\t").trim() || modelId.trim();
+        if (modelId.trim()) {
+          models.push({ modelId: modelId.trim(), name });
+        }
+      }
+      const defaultModelId = models.some((m) => m.modelId === "gemini-4-carbon-medium")
+        ? "gemini-4-carbon-medium"
+        : (models[0]?.modelId || "");
+      modelsCache = {
+        expiresAt: Date.now() + 5 * 60 * 1000,
+        models,
+        defaultModelId,
+      };
+      finish(null, { models, defaultModelId });
+    });
+  });
+}
+
+function isAllowedWorkspace(targetPath) {
+  if (!targetPath) return false;
+  const resolved = path.resolve(targetPath);
+  const codeResolved = path.resolve(CODE_DIR);
+  if (resolved === codeResolved || resolved.startsWith(codeResolved + path.sep)) {
+    return fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+  }
+  const { projects, folders } = listProjectsAndFolders();
+  const allowed = new Set();
+  for (const proj of projects) {
+    allowed.add(path.resolve(proj.path));
+    for (const f of proj.folders || []) allowed.add(path.resolve(f));
+  }
+  for (const f of folders) allowed.add(path.resolve(f.path));
+  return allowed.has(resolved) && fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+}
+
+function getRepoFiles(cwd) {
+  const key = path.resolve(cwd);
+  const cached = filesCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) {
+    return Promise.resolve(cached.files);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let out = "";
+    let bytes = 0;
+    const maxBytes = 4 * 1024 * 1024;
+    const child = spawn("git", ["-C", key, "ls-files"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const finish = (files) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (!child.killed) child.kill("SIGTERM");
+      } catch {}
+      filesCache.set(key, { expiresAt: Date.now() + 30 * 1000, files });
+      resolve(files);
+    };
+    const timer = setTimeout(() => finish([]), 5000);
+    child.on("error", () => finish([]));
+    child.stdout.on("data", (c) => {
+      if (bytes >= maxBytes) return;
+      const chunk = c.toString("utf-8");
+      bytes += chunk.length;
+      out += chunk;
+    });
+    child.on("close", (code) => {
+      if (code !== 0) {
+        finish([]);
+        return;
+      }
+      const files = out.split(/\r?\n/).filter(Boolean);
+      finish(files);
+    });
+  });
+}
+
 function sendJson(res, status, data, method) {
   const body = Buffer.from(JSON.stringify(data), "utf-8");
   res.writeHead(status, {
@@ -293,6 +411,67 @@ const server = http.createServer((req, res) => {
       "Cache-Control": "no-store",
     });
     res.end(method === "HEAD" ? undefined : body);
+    return;
+  }
+
+  if (pathname === "/api/models") {
+    if (method === "HEAD") {
+      sendJson(res, 200, { models: [], defaultModelId: "" }, method);
+      return;
+    }
+    listHostModels()
+      .then((data) => sendJson(res, 200, data, method))
+      .catch((err) => {
+        console.error("[api/models] error:", err);
+        sendJson(
+          res,
+          500,
+          { error: err instanceof Error ? err.message : String(err), models: [], defaultModelId: "" },
+          method
+        );
+      });
+    return;
+  }
+
+  if (pathname === "/api/files") {
+    let cwd = "";
+    let q = "";
+    try {
+      const u = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
+      cwd = u.searchParams.get("cwd") || "";
+      q = (u.searchParams.get("q") || "").trim().toLowerCase();
+    } catch {
+      sendJson(res, 400, { error: "Bad request", files: [] }, method);
+      return;
+    }
+    if (!isAllowedWorkspace(cwd)) {
+      sendJson(res, 403, { error: "Workspace path is not allowed", files: [] }, method);
+      return;
+    }
+    if (method === "HEAD") {
+      sendJson(res, 200, { files: [] }, method);
+      return;
+    }
+    getRepoFiles(cwd)
+      .then((allFiles) => {
+        let matched;
+        if (!q) {
+          matched = allFiles.slice(0, 20);
+        } else {
+          const baseMatches = [];
+          const pathMatches = [];
+          for (const f of allFiles) {
+            const lower = f.toLowerCase();
+            if (!lower.includes(q)) continue;
+            const base = lower.split("/").pop() || lower;
+            if (base.includes(q)) baseMatches.push(f);
+            else pathMatches.push(f);
+          }
+          matched = baseMatches.concat(pathMatches).slice(0, 20);
+        }
+        sendJson(res, 200, { files: matched }, method);
+      })
+      .catch(() => sendJson(res, 200, { files: [] }, method));
     return;
   }
 

@@ -3,6 +3,13 @@ import { computed } from 'vue';
 import { useSessionStore } from '../stores/session';
 import type { SavedSession } from '../lib/types';
 
+const props = withDefaults(
+  defineProps<{
+    search?: string;
+  }>(),
+  { search: '' }
+);
+
 const emit = defineEmits<{
   resume: [session: SavedSession];
   delete: [sessionId: string];
@@ -11,19 +18,51 @@ const emit = defineEmits<{
 
 const sessionStore = useSessionStore();
 
-const sessions = computed(() =>
-  [...sessionStore.resumableSessions].sort((a, b) => b.lastUpdated - a.lastUpdated)
-);
+const filteredSessions = computed(() => {
+  const q = props.search.trim().toLowerCase();
+  const list = [...sessionStore.resumableSessions].sort(
+    (a, b) => b.lastUpdated - a.lastUpdated
+  );
+  if (!q) return list;
+  return list.filter(
+    (s) =>
+      s.title.toLowerCase().includes(q) ||
+      (s.cwd || '').toLowerCase().includes(q)
+  );
+});
 
-function formatRelativeTime(timestamp: number): string {
+const groupedSessions = computed(() => {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+  const startOfWeek = startOfToday - 7 * 24 * 60 * 60 * 1000;
+
+  const buckets: Array<{ label: string; items: SavedSession[] }> = [
+    { label: 'Today', items: [] },
+    { label: 'Yesterday', items: [] },
+    { label: 'Previous 7 Days', items: [] },
+    { label: 'Older', items: [] },
+  ];
+
+  for (const s of filteredSessions.value) {
+    if (s.lastUpdated >= startOfToday) buckets[0].items.push(s);
+    else if (s.lastUpdated >= startOfYesterday) buckets[1].items.push(s);
+    else if (s.lastUpdated >= startOfWeek) buckets[2].items.push(s);
+    else buckets[3].items.push(s);
+  }
+
+  return buckets.filter((b) => b.items.length > 0);
+});
+
+function formatCompactTime(timestamp: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSec < 60) return 'Just now';
+  if (diffSec < 60) return 'now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return `${diffMin}m`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return `${diffHr}h`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
+  if (diffDay < 7) return `${diffDay}d`;
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
@@ -42,7 +81,7 @@ function handleResume(session: SavedSession) {
 
 function handleDelete(sessionId: string, event: Event) {
   event.stopPropagation();
-  if (confirm('Delete this session?')) {
+  if (confirm('Delete this chat?')) {
     emit('delete', sessionId);
   }
 }
@@ -50,69 +89,80 @@ function handleDelete(sessionId: string, event: Event) {
 
 <template>
   <div class="session-list">
-    <div class="session-list-header">
-      <h3>Recent</h3>
+    <div class="session-list-top">
+      <span class="list-eyebrow">Chats</span>
       <button
         class="sync-btn"
         :disabled="sessionStore.syncingSessions"
         @click="emit('sync')"
-        title="Sync sessions from host"
-        aria-label="Sync sessions from host"
+        title="Sync chats from dev-agents"
+        aria-label="Sync chats from dev-agents"
       >
-        ↻
+        <svg :class="{ spinning: sessionStore.syncingSessions }" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/>
+          <polyline points="13.5 2.5 13.5 5.5 10.5 5.5"/>
+        </svg>
       </button>
     </div>
 
-    <div v-if="sessions.length === 0" class="empty-state">
-      <p>No recent sessions</p>
-      <p class="hint">Start an agent above to begin.</p>
+    <div v-if="groupedSessions.length === 0" class="empty-state">
+      <p v-if="search.trim()">No matching chats</p>
+      <template v-else>
+        <p>No chats yet</p>
+        <p class="hint">Type a prompt to start one.</p>
+      </template>
     </div>
 
-    <ul v-else>
-      <li
-        v-for="session in sessions"
-        :key="session.id"
-        :class="['session-item', { active: isActive(session) }]"
-        @click="handleResume(session)"
-      >
-        <div class="session-info">
-          <span class="session-title">{{ session.title }}</span>
-          <span class="session-meta">
-            {{ shortFolder(session.cwd) ? `${shortFolder(session.cwd)} · ` : '' }}{{ formatRelativeTime(session.lastUpdated) }}
-          </span>
-        </div>
-        <button
-          class="delete-btn"
-          @click="(e) => handleDelete(session.id, e)"
-          title="Delete session"
-          aria-label="Delete session"
-        >
-          ×
-        </button>
-      </li>
-    </ul>
+    <div v-else class="groups">
+      <div v-for="group in groupedSessions" :key="group.label" class="group">
+        <div class="group-label">{{ group.label }}</div>
+        <ul>
+          <li
+            v-for="session in group.items"
+            :key="session.id"
+            :class="['session-item', { active: isActive(session) }]"
+            @click="handleResume(session)"
+          >
+            <span v-if="isActive(session) && sessionStore.isConnected" class="active-dot" aria-hidden="true"></span>
+            <div class="session-info">
+              <span class="session-title">{{ session.title }}</span>
+              <span class="session-meta">
+                {{ shortFolder(session.cwd) ? `${shortFolder(session.cwd)} · ` : '' }}{{ formatCompactTime(session.lastUpdated) }}
+              </span>
+            </div>
+            <button
+              class="delete-btn"
+              @click="(e) => handleDelete(session.id, e)"
+              title="Delete chat"
+              aria-label="Delete chat"
+            >
+              ×
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .session-list {
-  padding: 0.65rem 0.5rem 1rem;
+  padding: 0.25rem 0.5rem 0.85rem;
 }
 
-.session-list-header {
+.session-list-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0.35rem 0.4rem;
+  padding: 0.25rem 0.45rem 0.35rem;
 }
 
-h3 {
-  margin: 0;
+.list-eyebrow {
   font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #6e6e6e;
+  color: #666666;
 }
 
 .sync-btn {
@@ -123,35 +173,54 @@ h3 {
   justify-content: center;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: #6e6e6e;
   border-radius: 5px;
   cursor: pointer;
-  font-size: 0.85rem;
-  line-height: 1;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
 .sync-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: #252525;
+  color: #ececec;
 }
 
 .sync-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.6;
   cursor: default;
+}
+
+.spinning {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .empty-state {
   text-align: center;
-  padding: 1.5rem 0.75rem;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
+  padding: 2rem 0.75rem;
+  color: #666;
+  font-size: 12.5px;
 }
 
 .empty-state .hint {
-  font-size: 0.75rem;
+  font-size: 11.5px;
   margin-top: 0.25rem;
-  color: #555;
+  color: #525252;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.group-label {
+  padding: 0 0.55rem 0.25rem;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #5e5e5e;
 }
 
 ul {
@@ -160,7 +229,7 @@ ul {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .session-item {
@@ -168,7 +237,7 @@ ul {
   justify-content: space-between;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.48rem 0.6rem;
+  padding: 0.44rem 0.55rem;
   border: 1px solid transparent;
   border-radius: 6px;
   cursor: pointer;
@@ -176,35 +245,43 @@ ul {
 }
 
 .session-item:hover {
-  background: #232323;
+  background: #222222;
 }
 
 .session-item.active {
   background: #262626;
-  border-color: #323232;
+  border-color: #303030;
+}
+
+.active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
 }
 
 .session-info {
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
+  gap: 0.1rem;
   overflow: hidden;
   min-width: 0;
   flex: 1;
 }
 
 .session-title {
-  font-size: 13px;
+  font-size: 12.75px;
   font-weight: 450;
-  color: #e5e5e5;
+  color: #e4e4e4;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .session-meta {
-  font-size: 11.5px;
-  color: #787878;
+  font-size: 11px;
+  color: #707070;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -212,14 +289,14 @@ ul {
 
 .delete-btn {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: #666;
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;

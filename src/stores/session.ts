@@ -69,6 +69,16 @@ export const useSessionStore = defineStore('session', () => {
   // Session models
   const availableModels = ref<ModelInfo[]>([]);
   const currentModelId = ref<string>('');
+  const hostModels = ref<ModelInfo[]>([]);
+  const preferredModelId = ref<string>('');
+  const preferredModeId = ref<string>('');
+
+  const effectiveModels = computed(() =>
+    availableModels.value.length > 0 ? availableModels.value : hostModels.value
+  );
+  const effectiveModelId = computed(() =>
+    currentModelId.value || preferredModelId.value || effectiveModels.value[0]?.modelId || ''
+  );
   
   // Connection cancellation
   let connectionAborted = false;
@@ -99,6 +109,14 @@ export const useSessionStore = defineStore('session', () => {
     const saved = await store.get<SavedSession[]>('sessions');
     if (saved) {
       savedSessions.value = saved;
+    }
+    const savedModel = await store.get<string>('preferredModelId');
+    if (savedModel) {
+      preferredModelId.value = savedModel;
+    }
+    const savedMode = await store.get<string>('preferredModeId');
+    if (savedMode) {
+      preferredModeId.value = savedMode;
     }
     
     // Load app version (Tauri API on desktop/mobile, build-time inject on web)
@@ -286,7 +304,11 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   // Create new session
-  async function createSession(agentName: string, cwd: string): Promise<void> {
+  async function createSession(
+    agentName: string,
+    cwd: string,
+    options?: { initialTitle?: string; modelId?: string; modeId?: string }
+  ): Promise<void> {
     isLoading.value = true;
     isConnecting.value = true;
     connectionAborted = false;
@@ -484,7 +506,7 @@ export const useSessionStore = defineStore('session', () => {
         id: crypto.randomUUID(),
         agentName,
         sessionId: sessionResponse.sessionId,
-        title: `Session ${new Date().toLocaleString()}`,
+        title: options?.initialTitle?.trim() || `New Chat`,
         lastUpdated: Date.now(),
         cwd,
         supportsLoadSession,
@@ -523,8 +545,34 @@ export const useSessionStore = defineStore('session', () => {
         }));
         currentModelId.value = sessionResponse.models.currentModelId || '';
       } else {
-        availableModels.value = [];
-        currentModelId.value = '';
+        availableModels.value = [...hostModels.value];
+        currentModelId.value = preferredModelId.value || hostModels.value[0]?.modelId || '';
+      }
+
+      // Apply preferred mode/model chosen in draft composer
+      const targetModeId = options?.modeId || preferredModeId.value;
+      if (
+        targetModeId &&
+        availableModes.value.some((m) => m.id === targetModeId) &&
+        targetModeId !== currentModeId.value
+      ) {
+        try {
+          await setMode(targetModeId);
+        } catch (err) {
+          console.warn('Could not apply preferred mode on new session:', err);
+        }
+      }
+      const targetModelId = options?.modelId || preferredModelId.value;
+      if (
+        targetModelId &&
+        availableModels.value.some((m) => m.modelId === targetModelId) &&
+        targetModelId !== currentModelId.value
+      ) {
+        try {
+          await setModel(targetModelId);
+        } catch (err) {
+          console.warn('Could not apply preferred model on new session:', err);
+        }
       }
 
     } catch (e) {
@@ -628,12 +676,24 @@ export const useSessionStore = defineStore('session', () => {
       toolCalls.value.clear();
 
       // Try to load existing session - may fail with auth_required
+      type LoadResult = {
+        models?: {
+          availableModels?: Array<{ modelId: string; name: string; description?: string | null }>;
+          currentModelId?: string;
+        };
+        modes?: {
+          availableModes?: Array<{ id: string; name: string; description?: string | null }>;
+          currentModeId?: string;
+        };
+      } | void;
+
+      let loadResponse: LoadResult;
       try {
-        await acpClient.loadSession({
+        loadResponse = (await acpClient.loadSession({
           sessionId: savedSession.sessionId,
           cwd: savedSession.cwd,
           mcpServers: [],
-        });
+        })) as LoadResult;
       } catch (sessionError: unknown) {
         // Check if auth is required (error code -32000)
         const errorMessage = sessionError instanceof Error ? sessionError.message : String(sessionError);
@@ -658,14 +718,34 @@ export const useSessionStore = defineStore('session', () => {
           console.log('Authentication successful:', authResponse);
 
           // Retry loading session after auth
-          await acpClient.loadSession({
+          loadResponse = (await acpClient.loadSession({
             sessionId: savedSession.sessionId,
             cwd: savedSession.cwd,
             mcpServers: [],
-          });
+          })) as LoadResult;
         } else {
           throw sessionError;
         }
+      }
+
+      if (loadResponse && loadResponse.modes) {
+        availableModes.value = (loadResponse.modes.availableModes || []).map(m => ({
+          id: m.id,
+          name: m.name,
+          description: m.description ?? undefined,
+        }));
+        currentModeId.value = loadResponse.modes.currentModeId || '';
+      }
+      if (loadResponse && loadResponse.models) {
+        availableModels.value = (loadResponse.models.availableModels || []).map(m => ({
+          modelId: m.modelId,
+          name: m.name,
+          description: m.description ?? undefined,
+        }));
+        currentModelId.value = loadResponse.models.currentModelId || '';
+      } else if (hostModels.value.length > 0) {
+        availableModels.value = [...hostModels.value];
+        currentModelId.value = currentModelId.value || preferredModelId.value || hostModels.value[0].modelId;
       }
 
       currentSession.value = savedSession;
@@ -917,6 +997,91 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  async function loadHostModels(): Promise<void> {
+    try {
+      const res = await fetch('/api/models', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        models?: Array<{ modelId: string; name: string; description?: string }>;
+        defaultModelId?: string;
+      };
+      if (Array.isArray(data.models) && data.models.length > 0) {
+        hostModels.value = data.models.map((m) => ({
+          modelId: m.modelId,
+          name: m.name,
+          description: m.description,
+        }));
+        if (!preferredModelId.value) {
+          preferredModelId.value = data.defaultModelId || hostModels.value[0].modelId;
+        }
+        if (!isConnected.value && !currentModelId.value) {
+          currentModelId.value = preferredModelId.value;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load host models:', e);
+    }
+  }
+
+  async function selectModel(modelId: string): Promise<void> {
+    preferredModelId.value = modelId;
+    if (store) {
+      await store.set('preferredModelId', modelId);
+      await store.save();
+    }
+    if (isConnected.value && acpClient && currentSession.value) {
+      await setModel(modelId);
+    } else {
+      currentModelId.value = modelId;
+    }
+  }
+
+  async function selectMode(modeId: string): Promise<void> {
+    preferredModeId.value = modeId;
+    if (store) {
+      await store.set('preferredModeId', modeId);
+      await store.save();
+    }
+    if (isConnected.value && acpClient && currentSession.value) {
+      await setMode(modeId);
+    } else {
+      currentModeId.value = modeId;
+    }
+  }
+
+  async function startNewDraft(): Promise<void> {
+    if (isConnected.value || isConnecting.value) {
+      await disconnect();
+    }
+    messages.value = [];
+    toolCalls.value.clear();
+    currentSession.value = null;
+    error.value = null;
+    availableModels.value = [...hostModels.value];
+    currentModelId.value = preferredModelId.value || hostModels.value[0]?.modelId || '';
+    availableModes.value = [];
+    currentModeId.value = preferredModeId.value || '';
+  }
+
+  async function sendOrCreateAndSend(
+    agentName: string,
+    cwd: string,
+    text: string
+  ): Promise<void> {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!isConnected.value) {
+      const firstLine = clean.split(/\r?\n/)[0] || clean;
+      const initialTitle = firstLine.length > 56 ? firstLine.slice(0, 56).trim() + '…' : firstLine;
+      await createSession(agentName, cwd, {
+        initialTitle,
+        modelId: preferredModelId.value,
+        modeId: preferredModeId.value,
+      });
+    }
+    await sendPrompt(clean);
+  }
+
   async function syncHostSessions(agentName: string): Promise<void> {
     if (!agentName) return;
     syncingSessions.value = true;
@@ -1000,6 +1165,10 @@ export const useSessionStore = defineStore('session', () => {
     availableCommands,
     availableModels,
     currentModelId,
+    hostModels,
+    preferredModelId,
+    effectiveModels,
+    effectiveModelId,
     startupPhase,
     startupLogs,
     startupElapsed,
@@ -1012,6 +1181,11 @@ export const useSessionStore = defineStore('session', () => {
     
     // Actions
     initStore,
+    loadHostModels,
+    selectModel,
+    selectMode,
+    startNewDraft,
+    sendOrCreateAndSend,
     syncHostSessions,
     createSession,
     resumeSession,
